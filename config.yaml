@@ -1,0 +1,45 @@
+# 模拟配置
+simulation:
+  initial_capital: 1000000  # 初始资金 100万
+  population: 1000          # 居民总数
+  steps: 3650               # 模拟步数 (10年)
+  
+# 人口分布比例 (总和应为1.0)
+population_distribution:
+  agriculture: 0.20   # 农业从业者 20%
+  industry: 0.15      # 工业从业者 15%
+  catering: 0.25      # 餐饮从业者 25%
+  delivery: 0.25      # 快递从业者 25%
+  show: 0.15          # 演艺从业者 15%
+
+# 消费配置
+consumption:
+  survival_cost: 50           # 每日生存必需支出 (购买农产品)
+  income_per_capita: 100      # 人均日收入基准
+  marginal_propensity: 0.8    # 边际消费倾向
+  
+# 消费权重 (剩余资金分配)
+consumption_weights:
+  catering: 0.40    # 餐饮 40%
+  delivery: 0.35    # 快递 35%
+  show: 0.25        # 演艺 25%
+
+# 漏损率配置
+leakage:
+  base_rates:       # 基础漏损率
+    agriculture: 0.05   # 农业漏损最低 (化肥等)
+    industry: 0.10      # 工业 (原材料)
+    catering: 0.20      # 餐饮 (食材进口)
+    delivery: 0.25      # 快递 (油费等)
+    show: 0.30          # 演艺 (平台抽成)
+  max_industry_level: 1000  # 工业技术最大等级
+
+# 工业技术积累
+industry:
+  tech_conversion_rate: 0.50  # 利润转化为技术积累的比例
+  
+# 报告配置
+reporting:
+  enabled: true
+  time: "09:30"           # 每日报告时间
+  timezone: "Asia/Shanghai"
