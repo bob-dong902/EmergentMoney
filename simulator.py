@@ -23,14 +23,12 @@ class Industry:
     cumulative_revenue: float = 0.0
     tech_accumulation: float = 0.0  # 仅工业使用
     
-    @property
-    def current_leakage(self, industry_level: float = 0, max_level: float = 1000) -> float:
+    def get_current_leakage(self, industry_level: float = 0, max_level: float = 1000) -> float:
         """计算当前漏损率，受工业技术等级影响"""
-        if self.code == 'industry':
-            return self.base_leakage
-        # 动态漏损公式: Current_Leakage = Base_Leakage * (1 - (Local_Industry_Level / Max_Level))
-        reduction = industry_level / max_level
-        return self.base_leakage * (1 - reduction)
+        # 动态漏损公式: Current_Leakage = Base_Leakage * (1 - min(Local_Industry_Level / Max_Level, 0.9))
+        # 漏损率最低降至原来的10%，避免降为0或负数
+        reduction = min(industry_level / max_level, 0.9) if max_level > 0 else 0
+        return max(self.base_leakage * (1 - reduction), 0.001)  # 最低保持0.1%漏损
 
 
 @dataclass
@@ -113,9 +111,7 @@ class EconomySimulator:
     def get_current_leakage(self, industry_key: str) -> float:
         """获取指定行业的当前漏损率"""
         industry = self.industries[industry_key]
-        if industry_key == 'industry':
-            return industry.base_leakage
-        return industry.current_leakage(
+        return industry.get_current_leakage(
             self.industry_level, 
             self.leakage_config['max_industry_level']
         )
@@ -132,91 +128,65 @@ class EconomySimulator:
         daily_transactions = 0.0
         daily_leakage = 0.0
         
+        # 获取当前漏损率 (基于昨日的工业等级)
+        leakage_rates = {
+            key: self.get_current_leakage(key) 
+            for key in self.industries.keys()
+        }
+        
         for resident in self.residents:
             # 1. 居民获得收入
             income = resident.daily_income
             
             # 2. 生存必需支出 (购买农产品)
             survival_cost = self.cons_config['survival_cost']
-            if self.total_capital >= survival_cost:
-                self.industries['agriculture'].daily_revenue += survival_cost
-                daily_transactions += survival_cost
-                
-                # 农业漏损
-                agri_leakage_rate = self.get_current_leakage('agriculture')
-                agri_leakage = survival_cost * agri_leakage_rate
-                daily_leakage += agri_leakage
-                self.external_loss += agri_leakage
-                self.total_capital -= agri_leakage
-                
-                # 剩余给农业从业者
-                agri_income = survival_cost - agri_leakage
-            else:
-                agri_income = 0
+            self.industries['agriculture'].daily_revenue += survival_cost
+            daily_transactions += survival_cost
             
-            # 3. 剩余资金按权重分配给服务业
+            # 3. 剩余资金按权重分配给各行业
             remaining = income - survival_cost
             if remaining > 0:
                 weights = self.cons_weights
                 total_weight = sum(weights.values())
                 
+                # 分配给工业 (购买生产工具等)
+                industry_spend = remaining * (weights.get('industry', 0) / total_weight)
+                self.industries['industry'].daily_revenue += industry_spend
+                daily_transactions += industry_spend
+                
                 # 分配给餐饮
                 catering_spend = remaining * (weights['catering'] / total_weight)
                 self.industries['catering'].daily_revenue += catering_spend
                 daily_transactions += catering_spend
-                catering_leakage_rate = self.get_current_leakage('catering')
-                catering_leakage = catering_spend * catering_leakage_rate
-                daily_leakage += catering_leakage
-                self.external_loss += catering_leakage
                 
                 # 分配给快递
                 delivery_spend = remaining * (weights['delivery'] / total_weight)
                 self.industries['delivery'].daily_revenue += delivery_spend
                 daily_transactions += delivery_spend
-                delivery_leakage_rate = self.get_current_leakage('delivery')
-                delivery_leakage = delivery_spend * delivery_leakage_rate
-                daily_leakage += delivery_leakage
-                self.external_loss += delivery_leakage
                 
                 # 分配给演艺
                 show_spend = remaining * (weights['show'] / total_weight)
                 self.industries['show'].daily_revenue += show_spend
                 daily_transactions += show_spend
-                show_leakage_rate = self.get_current_leakage('show')
-                show_leakage = show_spend * show_leakage_rate
-                daily_leakage += show_leakage
-                self.external_loss += show_leakage
         
-        # 4. 计算各行业净收入 (扣除漏损)
-        industry_net_income = {}
+        # 4. 计算各行业净收入 (扣除漏损) 并累加到累计营收
         for key, ind in self.industries.items():
-            if key != 'agriculture':  # 农业已在上面处理
-                leakage_rate = self.get_current_leakage(key)
-                leakage = ind.daily_revenue * leakage_rate
-                daily_leakage += leakage
-                self.external_loss += leakage
-                industry_net_income[key] = ind.daily_revenue - leakage
-            else:
-                industry_net_income[key] = ind.daily_revenue * (1 - self.get_current_leakage(key))
+            leakage = ind.daily_revenue * leakage_rates[key]
+            daily_leakage += leakage
+            self.external_loss += leakage
+            ind.cumulative_revenue += (ind.daily_revenue - leakage)
         
         # 5. 工业利润转化为技术积累
-        ind_profit = industry_net_income.get('industry', 0)
+        ind_revenue = self.industries['industry'].daily_revenue
+        ind_leakage = ind_revenue * leakage_rates['industry']
+        ind_profit = ind_revenue - ind_leakage
         tech_addition = ind_profit * self.industry_config['tech_conversion_rate']
         self.industries['industry'].tech_accumulation += tech_addition
         
-        # 6. 更新累计营收
-        for key, ind in self.industries.items():
-            if key == 'agriculture':
-                ind.cumulative_revenue += ind.daily_revenue
-            else:
-                ind.cumulative_revenue += industry_net_income.get(key, 0)
+        # 6. 计算本地剩余资金 (不能为负)
+        self.total_capital = max(0, self.sim_config['initial_capital'] - self.external_loss)
         
-        # 7. 计算本地剩余资金
-        self.total_capital = (
-            self.sim_config['initial_capital'] - self.external_loss
-        )
-        
-        # 8. 记录历史
+        # 7. 记录历史
         record = {
             'day': self.day,
             'total_capital': self.total_capital,

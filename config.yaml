@@ -20,8 +20,9 @@ consumption:
   
 # 消费权重 (剩余资金分配)
 consumption_weights:
-  catering: 0.40    # 餐饮 40%
-  delivery: 0.35    # 快递 35%
+  industry: 0.15    # 工业产品 15% (工具、设备等)
+  catering: 0.30    # 餐饮 30%
+  delivery: 0.30    # 快递 30%
   show: 0.25        # 演艺 25%
 
 # 漏损率配置

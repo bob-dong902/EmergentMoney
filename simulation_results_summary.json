@@ -1,0 +1,11 @@
+{
+  "total_days": 3650,
+  "initial_capital": 1000000,
+  "final_capital": 0,
+  "total_loss": 5031125.0,
+  "loss_rate": 5.031125,
+  "final_industry_level": 13550287.5,
+  "final_avg_leakage": 0.017999999999999995,
+  "total_gdp": 365000000.0,
+  "avg_daily_gdp": 100000.0
+}
